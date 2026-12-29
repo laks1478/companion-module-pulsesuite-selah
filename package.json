@@ -1,0 +1,27 @@
+{
+	"name": "companion-module-pulsesuite-selah",
+	"version": "1.0.0",
+	"main": "src/main.js",
+	"type": "module",
+	"private": true,
+	"scripts": {
+		"format": "prettier -w .",
+		"package": "companion-module-build",
+		"test": "node --test"
+	},
+	"license": "MIT",
+	"engines": {
+		"node": "^22.20",
+		"yarn": "^4"
+	},
+	"dependencies": {
+		"@companion-module/base": "~2.0.0",
+		"harfbuzzjs": "^1.6.4"
+	},
+	"devDependencies": {
+		"@companion-module/tools": "^3.1.1",
+		"prettier": "^3.9.9"
+	},
+	"prettier": "@companion-module/tools/.prettierrc.json",
+	"packageManager": "yarn@4.18.1"
+}

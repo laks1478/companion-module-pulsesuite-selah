@@ -1,0 +1,18 @@
+{
+	"$schema": "../node_modules/@companion-module/base/assets/manifest.schema.json",
+	"type": "connection",
+	"id": "pulsesuite-selah",
+	"name": "Selah",
+	"shortname": "selah",
+	"description": "Control Selah, the church presentation app: slides, songs, service, stage screen, sound and video",
+	"version": "0.0.0",
+	"license": "MIT",
+	"repository": "git+https://github.com/laks1478/companion-module-pulsesuite-selah.git",
+	"bugs": "https://github.com/laks1478/companion-module-pulsesuite-selah/issues",
+	"maintainers": [{ "name": "PulseSuite", "github": "laks1478" }],
+	"runtime": { "type": "node22", "api": "nodejs-ipc", "apiVersion": "0.0.0", "entrypoint": "../src/main.js" },
+	"legacyIds": [],
+	"manufacturer": "PulseSuite",
+	"products": ["Selah"],
+	"keywords": ["church", "lyrics", "bible", "worship", "presentation"]
+}
