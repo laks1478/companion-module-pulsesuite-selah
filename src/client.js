@@ -12,8 +12,8 @@ export function address(host, port) {
 		h = m[1]
 		port = m[2]
 	}
-	const p = Number(port) || 4850
-	return h && /^[\w.-]+$/.test(h) && p > 0 && p < 65536 ? `http://${h}:${p}` : null
+	const p = port == null || port === '' ? 4850 : Number(port)
+	return h && /^[\w.-]+$/.test(h) && Number.isInteger(p) && p > 0 && p < 65536 ? `http://${h}:${p}` : null
 }
 
 export class SelahLink {
@@ -34,6 +34,9 @@ export class SelahLink {
 	start() {
 		this.on.status('connecting')
 		this.#run()
+	}
+	reconnect() {
+		this.#abort?.abort()
 	}
 	stop() {
 		this.#stop = true
@@ -94,6 +97,7 @@ export class SelahLink {
 			this.#wait = Math.min(this.#wait * 1.6, 8000)
 		} finally {
 			clearTimeout(dog)
+			abort.abort()
 		}
 	}
 
@@ -124,9 +128,12 @@ export class SelahLink {
 			method: 'POST',
 			headers: { ...this.headers, 'content-type': 'application/json' },
 			body: JSON.stringify({ ...fields, type }),
-			signal: AbortSignal.timeout(5000),
+			signal: AbortSignal.any([this.#abort.signal, AbortSignal.timeout(5000)]),
 		})
-		if (res.ok) return
+		if (res.ok) {
+			await res.text()
+			return Number(res.headers.get('x-selah-rev'))
+		}
 		const why = await res.json().then(
 			(b) => b.error,
 			() => '',

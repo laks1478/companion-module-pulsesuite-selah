@@ -14,10 +14,24 @@ export default class Selah extends InstanceBase {
 	#sent = {}
 	#tick = null
 	#kind = ''
+	#queue = Promise.resolve()
+	#pending = null
 
 	async init(config, _first, secrets) {
 		const state = () => this.#state
-		this.setActionDefinitions(actions(state, (type, fields) => this.#act(type, fields)))
+		// Resolve relative targets (next item, chorus, volume) in press order,
+		// after the previous command has been reflected in the stream.
+		const buttons = actions(state, (type, fields) => this.#act(type, fields))
+		for (const button of Object.values(buttons)) {
+			const run = button.callback
+			button.callback = (...args) => {
+				const link = this.#link
+				if (!link || !this.#state) return this.log('warn', 'Selah is not connected, so that button did nothing')
+				const press = () => link === this.#link && this.#state && run(...args)
+				return (this.#queue = this.#queue.then(press, press))
+			}
+		}
+		this.setActionDefinitions(buttons)
 		this.setFeedbackDefinitions(feedbacks(state, () => this.#now()))
 		this.setVariableDefinitions(Object.fromEntries(Object.entries(VARIABLES).map(([id, name]) => [id, { name }])))
 		const p = presets(this.label)
@@ -28,6 +42,7 @@ export default class Selah extends InstanceBase {
 
 	async configUpdated(config, secrets) {
 		this.#link?.stop()
+		this.#pending?.done()
 		this.#link = null
 		this.#state = null
 		this.#kind = ''
@@ -49,6 +64,7 @@ export default class Selah extends InstanceBase {
 	async destroy() {
 		clearInterval(this.#tick)
 		this.#link?.stop()
+		this.#pending?.done()
 		this.#link = null
 	}
 
@@ -75,6 +91,7 @@ export default class Selah extends InstanceBase {
 	#status(kind, text) {
 		if (kind !== 'online' && this.#state) {
 			this.#state = null
+			this.#pending?.done()
 			this.#show()
 		}
 		if (kind === this.#kind) return
@@ -96,8 +113,10 @@ export default class Selah extends InstanceBase {
 
 	#event(name, data) {
 		if (name === 'state') {
+			if (this.#state && data.rev < this.#state.rev) return
 			this.#ahead = (Number(data.serverTime) || Date.now()) - Date.now()
 			this.#state = data
+			if (this.#pending && data.rev >= this.#pending.rev) this.#pending.done()
 			this.#show()
 		} else if (name === 'mediastate' && this.#state) {
 			this.#state.media = data
@@ -128,11 +147,25 @@ export default class Selah extends InstanceBase {
 	}
 
 	async #act(type, fields) {
-		if (!this.#link || !this.#state) return this.log('warn', 'Selah is not connected, so that button did nothing')
+		const link = this.#link
+		const before = this.#state.rev
 		try {
-			await this.#link.act(type, fields)
+			const rev = (await link.act(type, fields)) || before + 1 // older Selah has no revision header
+			if (link !== this.#link || !this.#state || this.#state.rev >= rev) return
+			await new Promise((resolve) => {
+				const done = () => {
+					clearTimeout(timer)
+					this.#pending = null
+					resolve()
+				}
+				const timer = setTimeout(() => {
+					this.log('warn', 'Selah has not confirmed the change. Reconnecting.')
+					link.reconnect()
+				}, 5000)
+				this.#pending = { rev, done }
+			})
 		} catch (e) {
-			this.log('error', e.name === 'TimeoutError' ? 'Selah did not answer in time' : e.message)
+			if (this.#link === link) this.log('error', e.name === 'TimeoutError' ? 'Selah did not answer in time' : e.message)
 		}
 	}
 }
